@@ -1,0 +1,13 @@
+# ESP-IDF build output
+build/
+sdkconfig
+sdkconfig.old
+# Managed components are re-downloaded from the component registry at build
+# time; dependencies.lock pins their versions and IS committed.
+managed_components/
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
