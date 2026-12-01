@@ -36,13 +36,21 @@ bus SPI2 của ST7789; panel không có đèn nền nên GPIO0 chuyển làm BUS
 | BUSY | output báo bận, active HIGH | **GPIO0** (input, pull-down) |
 
 Driver tự viết trong `main/ui_epaper.c` (lệnh SSD1681 theo mã mẫu Waveshare V2, SPI mode 0 @ 4 MHz, frame
-buffer 1 bpp 5000 B tĩnh, font 5×7). Giao diện tĩnh: IP / chế độ núm xoay, tên đài (2 dòng), tiêu đề bài
-(4 dòng), trạng thái, thanh volume, số đài, nhắc "giữ núm 3 s để xoá Wi-Fi". Chính sách làm tươi để
-bảo vệ panel và CPU: task `epd_ui` (prio 3, stack 3 KB) đọc `app_status` mỗi 500 ms, gộp thay đổi và chỉ
-partial refresh tối đa 1 lần / 10 s (`APP_EPD_MIN_UPDATE_MS`); trạng thái CONNECTING/BUFFERING phải tồn tại
-≥ 30 s mới được vẽ; full refresh (nháy đen/trắng ~1.5 s) sau 20 partial hoặc 30 phút để xoá bóng mờ.
-Đo trên board: khung hình đầu tiên 1.4 s sau init, CPU của `epd_ui` 0 %, heap trống ~64 KB (không còn
-DMA strip buffer của TFT). BUSY có pull-down nội nên nếu quên dây BUSY driver không treo (chỉ vẽ sai thời điểm).
+buffer 1 bpp 5000 B tĩnh, font 5×7, logo đài 56×56 1-bit trong `main/station_logos.h`). Giao diện
+**Audio Card** giống repo `ESP32S3-Radio-Eink`:
+
+- Thanh trên: chấm Wi-Fi + IP (hoặc `AP 192.168.4.1`), biểu tượng pin + % (pin **giả lập** 92 % → giảm 1 %/30 s,
+  nạp lại ở 15 %, giống repo gốc; thay bằng ADC/fuel-gauge khi có phần cứng).
+- Khối trên: logo đài bo góc bên trái; bên phải là thể loại, `#n/N` và tên đài cỡ lớn (tự xuống 2 dòng).
+- Thẻ player bo góc: `Playing . 44100Hz . 128k`, tên bài (tách "Artist - Song"), huy hiệu tròn `VOL`/`STA`
+  theo chế độ núm, nút `|<  ● >|` (play/pause theo trạng thái), loa, `vol%`, thanh volume và RSSI `-xxdB`.
+
+**Xoay màn hình 0/90/180/270°**: mặc định `APP_EPD_ROTATION` (0) trong `app_config.h`; đổi tức thì trên
+dashboard (ô "Screen") hoặc `POST /api/display {"rotation": 90}`, lưu NVS (`app_cfg/disp_rot`), đổi góc sẽ
+full refresh. Chính sách làm tươi: task `epd_ui` (prio 3, stack 4 KB) đọc trạng thái mỗi 250 ms, gộp thay
+đổi trong 800 ms rồi partial refresh (~0.3 s, không nháy); full refresh (nháy ~1.5 s) sau 20 partial để
+xoá bóng mờ. Đo trên board: khung đầu 1.5 s sau init, `epd_ui` 0 % CPU, stack HWM 1.9 KB, heap trống ~61 KB.
+BUSY có pull-down nội nên nếu quên dây BUSY driver không treo (chỉ vẽ sai thời điểm).
 
 ### 0.2 Kiến trúc phần mềm (1 core, FreeRTOS)
 

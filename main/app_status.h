@@ -30,6 +30,8 @@ typedef struct {
     uint32_t         decoder_errors;
     uint8_t          encoder_mode;   /* 0 = knob changes volume, 1 = knob changes station */
     bool             mono;           /* mono downmix active */
+    uint16_t         display_rot;    /* e-paper rotation 0/90/180/270 */
+    uint8_t          battery_pct;    /* 0..100 (simulated until a fuel gauge is wired) */
 } app_status_t;
 
 esp_err_t app_status_init(void);
@@ -49,3 +51,5 @@ void app_status_inc_reconnects(void);
 void app_status_inc_decoder_errors(void);
 void app_status_set_encoder_mode(uint8_t mode);
 void app_status_set_mono(bool mono);
+void app_status_set_display_rot(uint16_t rot);
+void app_status_set_battery(uint8_t pct);

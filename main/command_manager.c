@@ -41,6 +41,7 @@ static portMUX_TYPE         s_spin = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint8_t     s_volume = APP_VOLUME_DEFAULT;
 static volatile int         s_station = 0;
 static bool                 s_mono = (APP_AUDIO_MONO_DEFAULT != 0);
+static uint16_t             s_disp_rot = APP_EPD_ROTATION;
 static volatile int32_t     s_pending_volume = -1;     /* -1 = nothing pending */
 static volatile uint32_t    s_dropped = 0;
 static bool                 s_playing = false;
@@ -64,6 +65,9 @@ static void settings_load(void)
     if (nvs_get_u8(h, "mono", &v) == ESP_OK) {
         s_mono = (v != 0);
     }
+    if (nvs_get_u8(h, "disp_rot", &v) == ESP_OK && v < 4) {
+        s_disp_rot = (uint16_t)(v * 90U);
+    }
     nvs_close(h);
     ESP_LOGI(TAG, "settings: volume %u%%, station %d, %s", (unsigned)s_volume, s_station,
              s_mono ? "mono downmix" : "stereo");
@@ -83,6 +87,9 @@ static void settings_save(void)
     }
     if (err == ESP_OK) {
         err = nvs_set_u8(h, "mono", s_mono ? 1 : 0);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, "disp_rot", (uint8_t)(s_disp_rot / 90U));
     }
     if (err == ESP_OK) {
         err = nvs_commit(h);
@@ -244,6 +251,16 @@ static void handle_command(const app_cmd_t *cmd)
         }
         break;
     }
+    case CMD_SET_DISPLAY: {
+        uint16_t rot = (uint16_t)cmd->arg;
+        if ((rot == 0 || rot == 90 || rot == 180 || rot == 270) && rot != s_disp_rot) {
+            s_disp_rot = rot;
+            app_status_set_display_rot(rot);
+            ESP_LOGI(TAG, "display rotation: %u deg", (unsigned)rot);
+            schedule_save();
+        }
+        break;
+    }
     case CMD_WIFI_RESET: {
         ESP_LOGW(TAG, "Wi-Fi reset requested: stopping audio, erasing credentials, restarting");
         pipeline_stop();                 /* XSMT LOW first: no pop on reboot */
@@ -292,6 +309,7 @@ esp_err_t command_manager_init(void)
     settings_load();
     audio_decoder_set_volume(s_volume);
     audio_decoder_set_mono(s_mono);
+    app_status_set_display_rot(s_disp_rot);
 
     const station_t *st = station_list_get((size_t)s_station);
     if (st != NULL) {

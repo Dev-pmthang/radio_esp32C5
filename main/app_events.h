@@ -17,6 +17,7 @@ typedef enum {
     CMD_WIFI_CONFIG,        /* ssid/password fields valid */
     CMD_SET_MONO,           /* arg = 1 mono downmix, 0 stereo */
     CMD_WIFI_RESET,         /* erase stored Wi-Fi credentials and restart */
+    CMD_SET_DISPLAY,        /* arg = rotation in degrees: 0, 90, 180, 270 */
     CMD_SAVE_SETTINGS,      /* internal: persist volume/station/mono to NVS */
     CMD_TYPE_MAX
 } app_cmd_type_t;

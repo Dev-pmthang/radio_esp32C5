@@ -160,6 +160,10 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddStringToObject(root, "error", st.error);
     cJSON_AddNumberToObject(root, "volume", st.volume);
     cJSON_AddBoolToObject(root, "mono", st.mono);
+    cJSON_AddNumberToObject(root, "battery", st.battery_pct);
+    cJSON *disp = cJSON_AddObjectToObject(root, "display");
+    cJSON_AddStringToObject(disp, "type", "epd_154");
+    cJSON_AddNumberToObject(disp, "rotation", st.display_rot);
 
     char ip[16];
     char ssid[33];
@@ -380,6 +384,23 @@ static esp_err_t mono_post(httpd_req_t *req)
     return post_and_reply(req, &cmd, "mono");
 }
 
+/* ---- POST /api/display {"rotation": 0|90|180|270} ------------------------ */
+static esp_err_t display_post(httpd_req_t *req)
+{
+    cJSON *body = read_json_body(req);
+    if (body == NULL) {
+        return ESP_OK;
+    }
+    cJSON *r = cJSON_GetObjectItemCaseSensitive(body, "rotation");
+    int rot = cJSON_IsNumber(r) ? (int)r->valuedouble : -1;
+    cJSON_Delete(body);
+    if (rot != 0 && rot != 90 && rot != 180 && rot != 270) {
+        return send_result(req, false, "400 Bad Request", "display", "rotation must be 0, 90, 180 or 270");
+    }
+    app_cmd_t cmd = { .type = CMD_SET_DISPLAY, .arg = rot };
+    return post_and_reply(req, &cmd, "display");
+}
+
 /* ---- GET/POST /api/wifi ------------------------------------------------- */
 static esp_err_t wifi_get(httpd_req_t *req)
 {
@@ -476,6 +497,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/wifi",      .method = HTTP_POST, .handler = wifi_post,     .user_ctx = NULL },
         { .uri = "/api/scan",      .method = HTTP_GET,  .handler = scan_get,      .user_ctx = NULL },
         { .uri = "/api/mono",      .method = HTTP_POST, .handler = mono_post,     .user_ctx = NULL },
+        { .uri = "/api/display",   .method = HTTP_POST, .handler = display_post,  .user_ctx = NULL },
         { .uri = "/api/ota",       .method = HTTP_GET,  .handler = ota_update_handle_info,   .user_ctx = NULL },
         { .uri = "/api/ota",       .method = HTTP_POST, .handler = ota_update_handle_upload, .user_ctx = NULL },
     };

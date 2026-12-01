@@ -4,7 +4,7 @@
 
   var POLL_MS = 1500;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { volumeDragging: false, lastVolumeSent: -1, stationIndex: -1, mono: false, inflight: false };
+  var state = { volumeDragging: false, lastVolumeSent: -1, stationIndex: -1, mono: false, inflight: false, dispRot: -1 };
 
   function setBadge(el, text, cls) { el.textContent = text; el.className = 'badge' + (cls ? ' ' + cls : ''); }
 
@@ -39,6 +39,10 @@
     }
     state.mono = !!d.mono;
     $('btn-mono').textContent = d.mono ? 'Mono: on' : 'Mono: off';
+    if (d.display && typeof d.display.rotation === 'number' && d.display.rotation !== state.dispRot) {
+      state.dispRot = d.display.rotation;
+      $('disp-rot').value = String(d.display.rotation);
+    }
 
     var ws = $('wifi-state');
     if (d.wifi.connected) { setBadge(ws, 'connected', 'ok'); }
@@ -99,6 +103,14 @@
     post(this.dataset.action === 'resume' ? '/api/resume' : '/api/stop').then(poll);
   });
   $('btn-mono').addEventListener('click', function () { post('/api/mono', { mono: !state.mono }).then(poll); });
+  $('disp-rot').addEventListener('change', function () {
+    var r = Number(this.value);
+    state.dispRot = r;
+    $('disp-msg').textContent = 'rotating...';
+    post('/api/display', { rotation: r }).then(function (j) {
+      $('disp-msg').textContent = j.ok ? (r + ' deg') : (j.error || 'failed');
+    }).catch(function () { $('disp-msg').textContent = 'request failed'; });
+  });
 
   var volTimer = null;
   var vol = $('volume');

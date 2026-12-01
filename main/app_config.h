@@ -39,9 +39,12 @@
 #define APP_EPD_RST_GPIO        GPIO_NUM_24
 #define APP_EPD_BUSY_GPIO       GPIO_NUM_0
 #define APP_EPD_SPI_HZ          (4 * 1000 * 1000)
-#define APP_EPD_MIN_UPDATE_MS   10000        /* coalesce changes: at most one partial refresh per 10 s */
+#define APP_EPD_ROTATION        0            /* default 0/90/180/270; changeable on the dashboard, saved in NVS */
+#define APP_EPD_REFRESH_MS      250          /* state poll period */
+#define APP_EPD_MIN_UPDATE_MS   800          /* debounce rapid knob changes before a partial refresh */
 #define APP_EPD_FULL_EVERY_N    20           /* full (flashing) refresh after this many partials */
-#define APP_EPD_FULL_INTERVAL_MS (30 * 60 * 1000)
+#define APP_TASK_PRIO_EPD       3
+#define APP_TASK_STACK_EPD      4096
 #define APP_TFT_SCL_GPIO        GPIO_NUM_10  /* SCL / SCLK                   */
 #define APP_TFT_SDA_GPIO        GPIO_NUM_8   /* SDA / MOSI                   */
 #define APP_TFT_DC_GPIO         GPIO_NUM_23  /* DC                           */

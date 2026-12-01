@@ -150,3 +150,17 @@ void app_status_set_mono(bool mono)
     s_status.mono = mono;
     unlock();
 }
+
+void app_status_set_display_rot(uint16_t rot)
+{
+    lock();
+    s_status.display_rot = rot;
+    unlock();
+}
+
+void app_status_set_battery(uint8_t pct)
+{
+    lock();
+    s_status.battery_pct = pct;
+    unlock();
+}

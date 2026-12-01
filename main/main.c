@@ -83,8 +83,16 @@ static void monitor_task(void *arg)
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
     static TaskStatus_t tasks[24];
 #endif
+    uint8_t sim_bat = 92;
+    int bat_ticks = 0;
+    app_status_set_battery(sim_bat);
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(APP_MONITOR_PERIOD_MS));
+        if (++bat_ticks >= 3) {             /* simulated battery: -1% every 30 s, recharges at 15% */
+            bat_ticks = 0;
+            sim_bat = (sim_bat > 15) ? (uint8_t)(sim_bat - 1) : 100;
+            app_status_set_battery(sim_bat);
+        }
         /* First tick after boot: the app has run 10 s without crashing, so a
          * freshly OTA-updated image is confirmed (cancels bootloader rollback). */
         ota_update_mark_valid_if_pending();
