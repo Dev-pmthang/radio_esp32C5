@@ -13,6 +13,7 @@ idf_component_register(
         "captive_dns.c"
         "status_led.c"
         "ui_display.c"
+        "ui_epaper.c"
         "ota_update.c"
     INCLUDE_DIRS "."
     # chmorgan/esp-libhelix-mp3 and espressif/led_strip come from main/idf_component.yml

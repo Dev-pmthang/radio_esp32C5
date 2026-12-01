@@ -23,7 +23,25 @@
  * DevKitC-1 after encoder, I2S, XSMT, LED, UART0, USB-JTAG and the strapping
  * pins (7/25/26/28) are excluded. CS: tie the module's CS to GND (-1 here) or
  * use GPIO25 if the module insists on a CS line. */
-#define APP_TFT_ENABLE          1
+/* Display selection: 0 = none, 1 = ST7789 TFT (vinyl UI), 2 = Waveshare 1.54" e-Paper */
+#define APP_DISPLAY_NONE        0
+#define APP_DISPLAY_TFT         1
+#define APP_DISPLAY_EPAPER      2
+#define APP_DISPLAY_TYPE        APP_DISPLAY_EPAPER
+#define APP_TFT_ENABLE          (APP_DISPLAY_TYPE == APP_DISPLAY_TFT)
+
+/* Waveshare 1.54" e-Paper V2 (SSD1681), same SPI2 pins as the TFT; the
+ * panel has no backlight so GPIO0 becomes the BUSY input. */
+#define APP_EPD_DIN_GPIO        GPIO_NUM_8
+#define APP_EPD_CLK_GPIO        GPIO_NUM_10
+#define APP_EPD_CS_GPIO         GPIO_NUM_26
+#define APP_EPD_DC_GPIO         GPIO_NUM_23
+#define APP_EPD_RST_GPIO        GPIO_NUM_24
+#define APP_EPD_BUSY_GPIO       GPIO_NUM_0
+#define APP_EPD_SPI_HZ          (4 * 1000 * 1000)
+#define APP_EPD_MIN_UPDATE_MS   10000        /* coalesce changes: at most one partial refresh per 10 s */
+#define APP_EPD_FULL_EVERY_N    20           /* full (flashing) refresh after this many partials */
+#define APP_EPD_FULL_INTERVAL_MS (30 * 60 * 1000)
 #define APP_TFT_SCL_GPIO        GPIO_NUM_10  /* SCL / SCLK                   */
 #define APP_TFT_SDA_GPIO        GPIO_NUM_8   /* SDA / MOSI                   */
 #define APP_TFT_DC_GPIO         GPIO_NUM_23  /* DC                           */

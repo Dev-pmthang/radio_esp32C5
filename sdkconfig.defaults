@@ -13,6 +13,11 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=4096
 CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# Console on UART0 (GPIO11/12) AND on the chip's native USB-Serial-JTAG
+# (GPIO13/14, enumerates as "USB Serial Device", VID 303A PID 1001), so the
+# board can be flashed and monitored over its own USB port without an adapter.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
 
 # --- Task watchdog (idle tasks are monitored; our tasks block on queues) ---
 CONFIG_ESP_TASK_WDT_EN=y

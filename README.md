@@ -17,6 +17,26 @@ Wi-Fi bằng captive portal, cập nhật firmware **OTA** qua web.
 | LED RGB WS2812 (on-board) | GPIO 27 | tím nháy = SoftAP, vàng nháy = đang nối, cyan/cam = mode núm |
 | Loa | PAM8610 kênh R | firmware mặc định mono downmix (L+R)/2 |
 
+### 0.1b Tuỳ chọn thay TFT bằng Waveshare 1.54" e-Paper (200×200, V2) - sơ đồ chân
+
+Dùng lại đúng bus SPI2 của ST7789; e-paper không có đèn nền nên GPIO0 chuyển làm BUSY. Không đủ chân để
+chạy đồng thời cả hai màn hình.
+
+| e-Paper (8 chân JST PH2.0) | Chức năng (theo Waveshare) | ESP32-C5 |
+|---|---|---|
+| VCC | 3.3 V / 5 V (module có dịch mức) | **3V3** |
+| GND | Ground | **GND** |
+| DIN | SPI MOSI | **GPIO8** |
+| CLK | SPI SCK | **GPIO10** |
+| CS | chip select, active LOW | **GPIO26** |
+| DC | data/command (HIGH = data) | **GPIO23** |
+| RST | reset, active LOW | **GPIO24** |
+| BUSY | output báo bận, active HIGH | **GPIO0** (input) |
+
+SPI mode 0; nên dùng ≤ 10-20 MHz. Giới hạn panel: full refresh ~2 s, partial ~0.3 s, cần full refresh định kỳ
+và cho panel ngủ khi rảnh → **không chạy được animation đĩa than**; giao diện e-paper phải là tĩnh với partial
+update (firmware riêng, chưa triển khai). Driver gợi ý: `espressif/esp_lcd_ssd1681` trên Component Registry.
+
 ### 0.2 Kiến trúc phần mềm (1 core, FreeRTOS)
 
 ```

@@ -32,6 +32,7 @@
 #include "rotary_encoder.h"
 #include "status_led.h"
 #include "ui_display.h"
+#include "ui_epaper.h"
 #include "ota_update.h"
 #include "web_server.h"
 
@@ -98,7 +99,7 @@ static void monitor_task(void *arg)
             bool ours = strcmp(name, "audio_decoder") == 0 || strcmp(name, "http_stream") == 0 ||
                         strcmp(name, "cmd_mgr") == 0 || strcmp(name, "encoder") == 0 ||
                         strcmp(name, "httpd") == 0 || strcmp(name, "IDLE") == 0 ||
-                        strcmp(name, "IDLE0") == 0 || strcmp(name, "tft_ui") == 0 ||
+                        strcmp(name, "IDLE0") == 0 || strcmp(name, "tft_ui") == 0 || strcmp(name, "epd_ui") == 0 ||
                         strcmp(name, "captive_dns") == 0;
             if (!ours) {
                 continue;
@@ -154,10 +155,15 @@ void app_main(void)
         ESP_LOGE(TAG, "web server failed: %s (encoder control still works)", esp_err_to_name(err));
     }
 
-#if APP_TFT_ENABLE
+#if APP_DISPLAY_TYPE == APP_DISPLAY_TFT
     err = ui_display_init();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "TFT display unavailable: %s (radio keeps running)", esp_err_to_name(err));
+    }
+#elif APP_DISPLAY_TYPE == APP_DISPLAY_EPAPER
+    err = ui_epaper_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "e-Paper unavailable: %s (radio keeps running)", esp_err_to_name(err));
     }
 #endif
 
