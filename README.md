@@ -17,10 +17,12 @@ Wi-Fi bằng captive portal, cập nhật firmware **OTA** qua web.
 | LED RGB WS2812 (on-board) | GPIO 27 | tím nháy = SoftAP, vàng nháy = đang nối, cyan/cam = mode núm |
 | Loa | PAM8610 kênh R | firmware mặc định mono downmix (L+R)/2 |
 
-### 0.1b Tuỳ chọn thay TFT bằng Waveshare 1.54" e-Paper (200×200, V2) - sơ đồ chân
+### 0.1b Màn hình hiện tại: Waveshare 1.54" e-Paper (200×200, V2) - sơ đồ chân
 
-Dùng lại đúng bus SPI2 của ST7789; e-paper không có đèn nền nên GPIO0 chuyển làm BUSY. Không đủ chân để
-chạy đồng thời cả hai màn hình.
+Chọn màn hình bằng `APP_DISPLAY_TYPE` trong `main/app_config.h`: `APP_DISPLAY_EPAPER` (mặc định hiện tại),
+`APP_DISPLAY_TFT` (ST7789, UI đĩa than, bảng chân ở A.3b) hoặc `APP_DISPLAY_NONE`. E-paper dùng lại đúng
+bus SPI2 của ST7789; panel không có đèn nền nên GPIO0 chuyển làm BUSY (input). Không đủ chân để chạy
+đồng thời cả hai màn hình.
 
 | e-Paper (8 chân JST PH2.0) | Chức năng (theo Waveshare) | ESP32-C5 |
 |---|---|---|
@@ -31,11 +33,16 @@ chạy đồng thời cả hai màn hình.
 | CS | chip select, active LOW | **GPIO26** |
 | DC | data/command (HIGH = data) | **GPIO23** |
 | RST | reset, active LOW | **GPIO24** |
-| BUSY | output báo bận, active HIGH | **GPIO0** (input) |
+| BUSY | output báo bận, active HIGH | **GPIO0** (input, pull-down) |
 
-SPI mode 0; nên dùng ≤ 10-20 MHz. Giới hạn panel: full refresh ~2 s, partial ~0.3 s, cần full refresh định kỳ
-và cho panel ngủ khi rảnh → **không chạy được animation đĩa than**; giao diện e-paper phải là tĩnh với partial
-update (firmware riêng, chưa triển khai). Driver gợi ý: `espressif/esp_lcd_ssd1681` trên Component Registry.
+Driver tự viết trong `main/ui_epaper.c` (lệnh SSD1681 theo mã mẫu Waveshare V2, SPI mode 0 @ 4 MHz, frame
+buffer 1 bpp 5000 B tĩnh, font 5×7). Giao diện tĩnh: IP / chế độ núm xoay, tên đài (2 dòng), tiêu đề bài
+(4 dòng), trạng thái, thanh volume, số đài, nhắc "giữ núm 3 s để xoá Wi-Fi". Chính sách làm tươi để
+bảo vệ panel và CPU: task `epd_ui` (prio 3, stack 3 KB) đọc `app_status` mỗi 500 ms, gộp thay đổi và chỉ
+partial refresh tối đa 1 lần / 10 s (`APP_EPD_MIN_UPDATE_MS`); trạng thái CONNECTING/BUFFERING phải tồn tại
+≥ 30 s mới được vẽ; full refresh (nháy đen/trắng ~1.5 s) sau 20 partial hoặc 30 phút để xoá bóng mờ.
+Đo trên board: khung hình đầu tiên 1.4 s sau init, CPU của `epd_ui` 0 %, heap trống ~64 KB (không còn
+DMA strip buffer của TFT). BUSY có pull-down nội nên nếu quên dây BUSY driver không treo (chỉ vẽ sai thời điểm).
 
 ### 0.2 Kiến trúc phần mềm (1 core, FreeRTOS)
 
@@ -414,6 +421,20 @@ Không mở COM17 bằng công cụ khác (monitor, script đọc serial) trong 
 "No serial data received" dù board chạy (LED sáng, LAN trả lời) thì kiểm tra dây TX/RX của adapter;
 chú ý mỗi lần esptool thất bại board bị để lại ở chế độ download (im lặng, mất LAN) cho tới khi nhấn RST.
 
+### D.2b' Nạp qua cổng USB native của ESP32-C5 (không cần CH340K)
+
+Từ firmware này `sdkconfig.defaults` bật `CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y`: log và `idf.py
+monitor` chạy song song trên UART0 (GPIO11/12, adapter) **và** trên USB-Serial-JTAG của chip (GPIO13/14,
+cổng USB ghi "USB" trên DevKitC-1, Windows nhận là "USB Serial Device", VID 303A PID 1001). Nạp thẳng:
+
+```bash
+idf.py -p COM22 -b 460800 flash
+```
+
+esptool tự đưa chip vào download mode qua USB (không cần giữ BOOT). Đã đo: 1.27 MB app ghi trong 7.7 s.
+Cổng COM của USB native biến mất ~1 s khi chip reset rồi xuất hiện lại; nếu `monitor` báo mất cổng chỉ cần
+chạy lại. Khi chip treo trong download mode (nạp lỗi giữa chừng) cổng vẫn còn, chỉ cần flash lại.
+
 ### D.2c Nạp firmware qua OTA (web upload)
 
 Bảng phân vùng (8 MB): `nvs 0x9000/24K` (giữ nguyên vị trí → Wi-Fi và cài đặt không mất khi chuyển từ bảng
@@ -454,7 +475,7 @@ idf.py build
 ```
 
 ```bash
-idf.py -p COM5 flash monitor
+idf.py -p COM22 flash monitor
 ```
 
 (Linux/macOS: `-p /dev/ttyUSB0` hoặc `/dev/ttyACM0`.) Thoát monitor: `Ctrl+]`.
