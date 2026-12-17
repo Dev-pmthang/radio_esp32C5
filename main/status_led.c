@@ -103,6 +103,12 @@ esp_err_t status_led_init(void)
     if (s_lock == NULL) {
         return ESP_ERR_NO_MEM;
     }
+    if (APP_RGB_LED_GPIO == APP_I2S_DOUT_GPIO) {
+        /* The pad carries I2S data: claiming it for RMT would silence the DAC.
+         * s_strip stays NULL, so every other call here is a harmless no-op. */
+        ESP_LOGW(TAG, "status LED disabled: GPIO%d is used as I2S DOUT", APP_RGB_LED_GPIO);
+        return ESP_OK;
+    }
     led_strip_config_t strip_cfg = {
         .strip_gpio_num = APP_RGB_LED_GPIO,
         .max_leds = 1,

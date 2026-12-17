@@ -18,6 +18,7 @@
 #include "freertos/stream_buffer.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 
@@ -50,7 +51,9 @@ typedef struct {
 } icy_ctx_t;
 
 /* ---- static allocations ------------------------------------------------- */
-static uint8_t              s_sb_storage[APP_STREAM_BUFFER_SIZE + 1];
+static uint8_t             *s_sb_storage = NULL;    /* PSRAM, or internal SRAM as fallback */
+static size_t               s_sb_size = 0;
+static bool                 s_sb_psram = false;
 static StaticStreamBuffer_t s_sb_struct;
 static StreamBufferHandle_t s_sb = NULL;
 
@@ -391,7 +394,18 @@ static void http_stream_task(void *arg)
 /* ---- public API --------------------------------------------------------- */
 esp_err_t stream_manager_init(void)
 {
-    s_sb = xStreamBufferCreateStatic(APP_STREAM_BUFFER_SIZE, 1, s_sb_storage, &s_sb_struct);
+    s_sb_size = APP_STREAM_BUFFER_PSRAM;
+    s_sb_storage = heap_caps_malloc(s_sb_size + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_sb_psram = (s_sb_storage != NULL);
+    if (!s_sb_psram) {
+        s_sb_size = APP_STREAM_BUFFER_SIZE;
+        s_sb_storage = heap_caps_malloc(s_sb_size + 1, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (s_sb_storage == NULL) {
+            ESP_LOGE(TAG, "ring buffer alloc failed");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    s_sb = xStreamBufferCreateStatic(s_sb_size, 1, s_sb_storage, &s_sb_struct);
     if (s_sb == NULL) {
         ESP_LOGE(TAG, "stream buffer create failed");
         return ESP_ERR_NO_MEM;
@@ -406,7 +420,8 @@ esp_err_t stream_manager_init(void)
         ESP_LOGE(TAG, "task create failed");
         return ESP_ERR_NO_MEM;
     }
-    ESP_LOGI(TAG, "ready, ring buffer %d KB (static .bss)", APP_STREAM_BUFFER_SIZE / 1024);
+    ESP_LOGI(TAG, "ready, ring buffer %u KB in %s", (unsigned)(s_sb_size / 1024),
+             s_sb_psram ? "PSRAM" : "internal SRAM (no PSRAM found)");
     return ESP_OK;
 }
 
@@ -455,7 +470,7 @@ size_t stream_manager_read(uint8_t *dst, size_t max_len, uint32_t timeout_ms)
 
 esp_err_t stream_manager_set_trigger_level(size_t bytes)
 {
-    if (bytes == 0 || bytes > APP_STREAM_BUFFER_SIZE) {
+    if (bytes == 0 || bytes > s_sb_size) {
         return ESP_ERR_INVALID_ARG;
     }
     return xStreamBufferSetTriggerLevel(s_sb, bytes) == pdTRUE ? ESP_OK : ESP_FAIL;
@@ -468,7 +483,12 @@ size_t stream_manager_bytes_available(void)
 
 size_t stream_manager_capacity(void)
 {
-    return APP_STREAM_BUFFER_SIZE;
+    return s_sb_size;
+}
+
+bool stream_manager_buffer_in_psram(void)
+{
+    return s_sb_psram;
 }
 
 bool stream_manager_is_connected(void)

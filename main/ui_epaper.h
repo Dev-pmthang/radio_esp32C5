@@ -9,6 +9,12 @@
  */
 #pragma once
 
+#include <stdint.h>
 #include "esp_err.h"
 
 esp_err_t ui_epaper_init(void);
+
+/* Draw the sleep screen, put the panel into deep sleep and stop the UI task.
+ * Blocks until done or timeout. The next ui_epaper_init() (after reboot)
+ * wakes the panel with a hardware reset. */
+esp_err_t ui_epaper_sleep(uint32_t timeout_ms);

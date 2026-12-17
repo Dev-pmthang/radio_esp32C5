@@ -1,12 +1,13 @@
 /*
- * rotary_encoder.c - KY-040 on GPIO1 (CLK), GPIO2 (DT), GPIO3 (SW).
+ * rotary_encoder.c - KY-040 on GPIO0 (CLK), GPIO2 (DT), GPIO3 (SW).
  *
  * Knob:
  *   rotate, mode VOLUME  : one detent = +/- APP_VOLUME_STEP percent
  *   rotate, mode STATION : detents accumulate; applied as one station change
  *                          once the knob is still for APP_ENC_STATION_SETTLE_MS
- *   short press (release < APP_ENC_LONGPRESS_MS) : toggle VOLUME / STATION
- *   hold >= APP_ENC_LONGPRESS_WARN_MS            : LED turns red (warning)
+ *   short press (release < APP_ENC_LONGPRESS_WARN_MS) : toggle VOLUME / STATION
+ *   hold >= APP_ENC_LONGPRESS_WARN_MS            : LED turns red (hold counted)
+ *   hold >= APP_ENC_SLEEP_MS, then release       : LED blue, deep sleep
  *   hold >= APP_ENC_LONGPRESS_MS                 : erase Wi-Fi credentials,
  *                                                  LED white, restart to portal
  *
@@ -128,6 +129,7 @@ static void encoder_task(void *arg)
     bool    btn_down = false;
     int64_t btn_down_us = 0;
     bool    btn_warned = false;
+    bool    btn_sleep_armed = false;
     bool    btn_long_done = false;
     enc_event_t ev;
 
@@ -152,7 +154,13 @@ static void encoder_task(void *arg)
             if (!btn_warned && held_ms >= APP_ENC_LONGPRESS_WARN_MS) {
                 btn_warned = true;
                 status_led_set_override(APP_RGB_HOLD_R, APP_RGB_HOLD_G, APP_RGB_HOLD_B, 0);
-                ESP_LOGI(TAG, "hold... release now to keep Wi-Fi, keep holding to erase");
+                ESP_LOGI(TAG, "hold... %d s = sleep, %d s = erase Wi-Fi",
+                         APP_ENC_SLEEP_MS / 1000, APP_ENC_LONGPRESS_MS / 1000);
+            }
+            if (!btn_sleep_armed && held_ms >= APP_ENC_SLEEP_MS) {
+                btn_sleep_armed = true;
+                status_led_set_override(APP_RGB_SLEEP_R, APP_RGB_SLEEP_G, APP_RGB_SLEEP_B, 0);
+                ESP_LOGI(TAG, "release now to sleep, keep holding to erase Wi-Fi");
             }
             if (!btn_long_done && held_ms >= APP_ENC_LONGPRESS_MS) {
                 btn_long_done = true;
@@ -177,6 +185,7 @@ static void encoder_task(void *arg)
                 btn_down = true;
                 btn_down_us = t;
                 btn_warned = false;
+                btn_sleep_armed = false;
                 btn_long_done = false;
             } else if (!pressed && btn_down) {
                 btn_down = false;
@@ -184,6 +193,11 @@ static void encoder_task(void *arg)
                 status_led_clear_override();
                 if (btn_long_done) {
                     /* reset already issued, device is about to restart */
+                } else if (btn_sleep_armed) {
+                    status_led_set_override(APP_RGB_SLEEP_R, APP_RGB_SLEEP_G, APP_RGB_SLEEP_B, 0);
+                    if (command_manager_post_simple(CMD_SLEEP, 0) != ESP_OK) {
+                        status_led_clear_override();
+                    }
                 } else if (held_ms >= APP_ENC_LONGPRESS_WARN_MS) {
                     ESP_LOGI(TAG, "hold released after %lld ms: no action", (long long)held_ms);
                 } else {
@@ -315,7 +329,8 @@ esp_err_t rotary_encoder_init(void)
     if (ok != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
-    ESP_LOGI(TAG, "KY-040 ready: CLK=%d DT=%d SW=%d (press = mode, hold %d s = Wi-Fi reset)",
-             APP_ENC_CLK_GPIO, APP_ENC_DT_GPIO, APP_ENC_SW_GPIO, APP_ENC_LONGPRESS_MS / 1000);
+    ESP_LOGI(TAG, "KY-040 ready: CLK=%d DT=%d SW=%d (press = mode, hold %d s = sleep, %d s = Wi-Fi reset)",
+             APP_ENC_CLK_GPIO, APP_ENC_DT_GPIO, APP_ENC_SW_GPIO, APP_ENC_SLEEP_MS / 1000,
+             APP_ENC_LONGPRESS_MS / 1000);
     return ESP_OK;
 }

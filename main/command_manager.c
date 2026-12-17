@@ -28,6 +28,7 @@
 #include "stream_manager.h"
 #include "audio_decoder.h"
 #include "wifi_manager.h"
+#include "power_manager.h"
 #include "command_manager.h"
 
 static const char *TAG = "cmd";
@@ -273,6 +274,13 @@ static void handle_command(const app_cmd_t *cmd)
         esp_restart();
         break;
     }
+    case CMD_SLEEP:
+        ESP_LOGI(TAG, "sleep requested");
+        pipeline_stop();                 /* fade out + XSMT LOW first */
+        app_status_set_playback(PB_STOPPED);
+        settings_save();
+        power_manager_enter_sleep();     /* does not return */
+        break;
     case CMD_SAVE_SETTINGS:
         settings_save();
         break;
@@ -297,7 +305,7 @@ static void command_task(void *arg)
 static inline bool is_priority_cmd(app_cmd_type_t t)
 {
     return t == CMD_STOP || t == CMD_NEXT_STATION || t == CMD_PREVIOUS_STATION || t == CMD_PLAY_STATION ||
-           t == CMD_WIFI_RESET;
+           t == CMD_WIFI_RESET || t == CMD_SLEEP;
 }
 
 esp_err_t command_manager_init(void)

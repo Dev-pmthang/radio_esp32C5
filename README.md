@@ -10,10 +10,10 @@ Wi-Fi bằng captive portal, cập nhật firmware **OTA** qua web.
 
 | Khối | Chân ESP32-C5 | Ghi chú |
 |---|---|---|
-| PCM5102 BCK / LRCK / DIN | GPIO 4 / 5 / 6 | I2S std, 16-bit stereo, SCK của DAC nối GND |
-| PCM5102 XSMT | GPIO 9 | LOW = mute; firmware mute khi boot, đổi đài, underrun, stop, volume 0 |
-| KY-040 CLK / DT / SW | GPIO 1 / 2 / 3 | pull-up nội; nhấn ngắn đổi mode VOLUME↔STATION, giữ 3 s xoá Wi-Fi |
-| ST7789 SCL / SDA / DC / RES / BLK / CS | GPIO 10 / 8 / 23 / 24 / 0 / 26 | SPI2 26 MHz, xoay 90° |
+| PCM5102 BCK / LRCK / DIN | GPIO 4 / 5 / 24 | I2S std, 16-bit stereo, SCK của DAC nối GND |
+| PCM5102 XSMT | GPIO 23 | LOW = mute; firmware mute khi boot, đổi đài, underrun, stop, volume 0 |
+| KY-040 CLK / DT / SW | GPIO 0 / 2 / 3 | pull-up nội; nhấn ngắn đổi mode VOLUME↔STATION, giữ 5 s rồi thả = ngủ sâu (nhấn để thức), giữ 10 s xoá Wi-Fi |
+| ST7789 SCL / SDA / DC / RES / BLK / CS | GPIO 10 / 8 / 23 / 24 / 0 / 26 | SPI2 26 MHz, xoay 90° (cấu hình cũ, trùng chân DAC 23/24 và encoder 0: phải đổi chân trước khi bật lại) |
 | LED RGB WS2812 (on-board) | GPIO 27 | tím nháy = SoftAP, vàng nháy = đang nối, cyan/cam = mode núm |
 | Loa | PAM8610 kênh R | firmware mặc định mono downmix (L+R)/2 |
 
@@ -21,7 +21,7 @@ Wi-Fi bằng captive portal, cập nhật firmware **OTA** qua web.
 
 Chọn màn hình bằng `APP_DISPLAY_TYPE` trong `main/app_config.h`: `APP_DISPLAY_EPAPER` (mặc định hiện tại),
 `APP_DISPLAY_TFT` (ST7789, UI đĩa than, bảng chân ở A.3b) hoặc `APP_DISPLAY_NONE`. E-paper dùng lại đúng
-bus SPI2 của ST7789; panel không có đèn nền nên GPIO0 chuyển làm BUSY (input). Không đủ chân để chạy
+bus SPI2 của ST7789; panel không có đèn nền nên không cần chân BLK; BUSY dùng GPIO1 (input). Không đủ chân để chạy
 đồng thời cả hai màn hình.
 
 | e-Paper (8 chân JST PH2.0) | Chức năng (theo Waveshare) | ESP32-C5 |
@@ -30,10 +30,10 @@ bus SPI2 của ST7789; panel không có đèn nền nên GPIO0 chuyển làm BUS
 | GND | Ground | **GND** |
 | DIN | SPI MOSI | **GPIO8** |
 | CLK | SPI SCK | **GPIO10** |
-| CS | chip select, active LOW | **GPIO26** |
-| DC | data/command (HIGH = data) | **GPIO23** |
-| RST | reset, active LOW | **GPIO24** |
-| BUSY | output báo bận, active HIGH | **GPIO0** (input, pull-down) |
+| CS | chip select, active LOW | **GPIO7** |
+| DC | data/command (HIGH = data) | **GPIO9** |
+| RST | reset, active LOW | **GPIO6** |
+| BUSY | output báo bận, active HIGH | **GPIO1** (input, pull-down) |
 
 Driver tự viết trong `main/ui_epaper.c` (lệnh SSD1681 theo mã mẫu Waveshare V2, SPI mode 0 @ 4 MHz, frame
 buffer 1 bpp 5000 B tĩnh, font 5×7, logo đài 56×56 1-bit trong `main/station_logos.h`). Giao diện
@@ -55,7 +55,7 @@ BUSY có pull-down nội nên nếu quên dây BUSY driver không treo (chỉ v�
 ### 0.2 Kiến trúc phần mềm (1 core, FreeRTOS)
 
 ```
- http_stream (prio 5) ──ring 24 KB──> audio_decoder (prio 8, libhelix) ──I2S DMA──> PCM5102
+ http_stream (prio 5) ──ring 512 KB PSRAM──> audio_decoder (prio 8, libhelix) ──I2S DMA──> PCM5102
         ▲                                     ▲
    command manager (prio 6) <── queue <── web (httpd prio 4) | encoder (prio 7) | wifi events
    tft_ui (prio 3) & status LED chỉ đọc trạng thái, không chạm audio
@@ -135,6 +135,9 @@ bị rút cạn vì task mạng bị decoder chiếm CPU). Dự án đã **chuy�
 ESP32-audioI2S dùng trong dự án ESP32-S3 tham chiếu. minimp3 không còn trong cây nguồn.
 
 ### A.2 Pin mapping đã kiểm tra
+
+> **Sơ đồ chân hiện hành (2026-12-16) là bảng ở mục 0.1 / 0.1b.** Bảng A.2 và A.3b dưới đây ghi lại cách đi dây
+> cũ. Đã đổi: PCM5102 DIN 6→24, XSMT 9→23; KY-040 CLK 1→0; e-Paper CS 26→7, DC 23→9, RST 24→6, BUSY 0→1.
 
 | Chức năng | GPIO | Pad đặc biệt trên ESP32-C5 | Kết luận |
 |---|---|---|---|
@@ -227,9 +230,9 @@ offset 80 dòng của controller 240×320.
  prio 8   audio_decoder_task  <-- stream buffer 64 KB (static) <--  http_stream_task  prio 5
             |  minimp3, volume Q15, DC-block, mute logic            esp_http_client, ICY, backoff
             v
-          audio_player (I2S0 TX DMA, XSMT GPIO9)  ---> PCM5102
+          audio_player (I2S0 TX DMA, XSMT GPIO23)  ---> PCM5102
 
- prio 7   encoder_task   <-- queue <-- GPIO ISR (GPIO1/2/3)
+ prio 7   encoder_task   <-- queue <-- GPIO ISR (GPIO0/2/3)
  prio 6   cmd_mgr        <-- command queue (8) <-- web / encoder / wifi / timer
  prio 4   httpd          esp_http_server (dashboard + /api/*)
  prio 1   monitor        heap, stack HWM, CPU %
@@ -312,7 +315,11 @@ xuống **6 KB**. Cắt tiếp: ring 32→**24 KB** (1,5 s @128 kbps), strip TFT
 8→6, dynamic RX 16→12, TLS out buffer 4→2 KB, httpd 2 socket, stack TFT 3 KB. Kết quả: boot 74 KB,
 HTTP 60-63 KB, **HTTPS (WQXR 48 kHz) 32 KB free / min 28 KB**, 0 underrun.
 
-Ring 24 KB; pre-buffer 12 KB khởi đầu, tăng 4 KB mỗi underrun tới 20 KB. Muốn trở lại 64 KB
+**Từ 2026-12-16:** ring **512 KB trong PSRAM** (`APP_STREAM_BUFFER_PSRAM`), pre-buffer 32 KB khởi đầu, tăng 32 KB mỗi
+underrun tới 160 KB, timeout 15 s. Stream live về đúng tốc độ phát nên mức pre-buffer (không phải kích thước ring)
+quyết định chịu được mạng ngắt bao lâu. Board không có PSRAM tự dùng cấu hình cũ dưới đây.
+
+Không có PSRAM: Ring 24 KB; pre-buffer 12 KB khởi đầu, tăng 4 KB mỗi underrun tới 20 KB. Muốn trở lại 64 KB
 cần PSRAM (module N8R8) với `heap_caps_malloc(MALLOC_CAP_SPIRAM)` cho ring, hoặc bỏ HTTPS.
 
 Ước tính thành phần (so lại với log `heap free` của task monitor):
@@ -392,6 +399,7 @@ placeholder. API đối chiếu với header ESP-IDF v5.5:
 | `main/status_led.[ch]` | LED RGB WS2812 GPIO27 báo chế độ núm (led_strip/RMT) |
 | `main/ui_display.[ch]` | TFT ST7789 240×240 (esp_lcd, SPI2 DMA, strip 7,7 KB, poll 200 ms, vẽ vùng đổi) |
 | `main/rotary_encoder.[ch]` | ISR + queue + Gray-code decode, debounce 4 ms / 250 ms |
+| `main/power_manager.[ch]` | ngủ sâu, đánh thức bằng nút SW (EXT1) |
 | `main/web_server.[ch]` | esp_http_server, `/api/*`, file nhúng |
 | `main/station_list.[ch]` | 19 stream MP3 tiếng Anh đã probe (14 HTTP, 4 HTTPS, 1 local server): Radio Paradise, KEXP, 181.FM, WFMU, BBC World Service, 7 kênh SomaFM, Public Domain Jazz, Dance Wave, NPR, WQXR, Classic FM, Lofi |
 | `main/web/*` | dashboard HTML/CSS/JS (EMBED_TXTFILES) |
@@ -520,9 +528,11 @@ Cách qua SoftAP (captive portal kiểu WiFiManager):
   * **Mode 2 - STATION:** xoay = chuyển đài; các nấc xoay được gộp và chỉ đổi đài sau khi núm đứng yên
     300 ms (như dự án S3), tránh kết nối lại liên tục khi xoay nhanh.
   * **Nhấn núm:** đổi chế độ; dashboard hiển thị "Knob mode". Đảo chiều: `APP_ENC_INVERT_DIR`.
-  * **Nhấn giữ núm ≥ 3 s:** xoá Wi-Fi đã lưu (NVS `wifi_cfg`) và khởi động lại vào SoftAP cấu hình.
-    LED đỏ từ 1 s giữ để cảnh báo, trắng khi đã xoá; nhả trước 3 s thì không làm gì (nhả trước 1 s =
-    đổi mode như bình thường).
+  * **Giữ núm 5-10 s rồi thả:** ngủ sâu (`power_manager.c`). LED xanh dương từ giây thứ 5 báo có thể thả.
+    Dừng nhạc, lưu cài đặt, e-Paper hiện "SLEEP" rồi ngủ, XSMT giữ LOW. Nhấn núm (EXT1, GPIO3) để thức;
+    thức dậy là khởi động lại từ đầu.
+  * **Giữ núm 10 s:** xoá Wi-Fi đã lưu (NVS `wifi_cfg`) và khởi động lại vào SoftAP cấu hình (LED trắng).
+    LED đỏ từ 1 s giữ; nhả trong 1-5 s thì không làm gì (nhả trước 1 s = đổi mode như bình thường).
   * **LED RGB trên board (WS2812, GPIO27, component `espressif/led_strip` qua RMT), máy trạng thái 250 ms:**
     nháy tím chậm = local/SoftAP portal, nháy vàng nhanh = đang kết nối STA, sáng ổn định = đã có mạng với
     màu theo chế độ núm (cyan = VOLUME, cam = STATION). Màu/độ sáng trong `app_config.h` (`APP_RGB_*`).

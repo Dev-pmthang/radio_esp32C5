@@ -14,8 +14,8 @@
  * ------------------------------------------------------------------------- */
 #define APP_I2S_BCK_GPIO        GPIO_NUM_4   /* PCM5102 BCK  (MTCK pad)      */
 #define APP_I2S_WS_GPIO         GPIO_NUM_5   /* PCM5102 LRCK (MTDO pad)      */
-#define APP_I2S_DOUT_GPIO       GPIO_NUM_6   /* PCM5102 DIN                  */
-#define APP_DAC_XSMT_GPIO       GPIO_NUM_9   /* PCM5102 XSMT: LOW = mute     */
+#define APP_I2S_DOUT_GPIO       GPIO_NUM_24  /* PCM5102 DIN                  */
+#define APP_DAC_XSMT_GPIO       GPIO_NUM_23  /* PCM5102 XSMT: LOW = mute     */
 
 #define APP_RGB_LED_GPIO        GPIO_NUM_27  /* DevKitC-1 on-board WS2812   */
 
@@ -30,14 +30,14 @@
 #define APP_DISPLAY_TYPE        APP_DISPLAY_EPAPER
 #define APP_TFT_ENABLE          (APP_DISPLAY_TYPE == APP_DISPLAY_TFT)
 
-/* Waveshare 1.54" e-Paper V2 (SSD1681), same SPI2 pins as the TFT; the
- * panel has no backlight so GPIO0 becomes the BUSY input. */
+/* Waveshare 1.54" e-Paper V2 (SSD1681) on SPI2, all signals on the left header.
+ * The TFT pins below overlap DAC (23/24) and encoder (0): rewire before using the TFT. */
 #define APP_EPD_DIN_GPIO        GPIO_NUM_8
 #define APP_EPD_CLK_GPIO        GPIO_NUM_10
-#define APP_EPD_CS_GPIO         GPIO_NUM_26
-#define APP_EPD_DC_GPIO         GPIO_NUM_23
-#define APP_EPD_RST_GPIO        GPIO_NUM_24
-#define APP_EPD_BUSY_GPIO       GPIO_NUM_0
+#define APP_EPD_CS_GPIO         GPIO_NUM_7
+#define APP_EPD_DC_GPIO         GPIO_NUM_9
+#define APP_EPD_RST_GPIO        GPIO_NUM_6
+#define APP_EPD_BUSY_GPIO       GPIO_NUM_1
 #define APP_EPD_SPI_HZ          (4 * 1000 * 1000)
 #define APP_EPD_ROTATION        0            /* default 0/90/180/270; changeable on the dashboard, saved in NVS */
 #define APP_EPD_REFRESH_MS      250          /* state poll period */
@@ -62,19 +62,26 @@
 #define APP_TFT_STRIP_ROWS      8            /* shared DMA strip: 240 x 8 x 2 = 3840 B */
 #define APP_TFT_SELFTEST_MS     400          /* red/green/blue fill at boot, 0 = off */
 
-#define APP_ENC_CLK_GPIO        GPIO_NUM_1   /* KY-040 CLK (A)               */
+#define APP_ENC_CLK_GPIO        GPIO_NUM_0   /* KY-040 CLK (A)               */
 #define APP_ENC_DT_GPIO         GPIO_NUM_2   /* KY-040 DT  (B) - MTMS pad    */
 #define APP_ENC_SW_GPIO         GPIO_NUM_3   /* KY-040 SW  (push) - MTDI pad */
 
 /* ---------------------------------------------------------------------------
  * Audio pipeline
  * ------------------------------------------------------------------------- */
-/* Ring buffer between network and decoder. The 64 KB target did not fit:
- * ESP32-C5 exposes 320 KB of HP SRAM to the app and Wi-Fi 6 + TLS + task
- * stacks need ~180 KB of heap, so 32 KB (2 s at 128 kbps) is used. Raise
- * it only after checking "heap free" in the monitor log, or move it to
- * PSRAM on modules that have it. */
-#define APP_STREAM_BUFFER_SIZE      (24 * 1024)   /* network -> decoder ring (1.5 s @128k); 32 KB left only 6 KB heap with TFT + HTTPS */
+/* Ring buffer between network and decoder. With PSRAM the ring lives there;
+ * without it the firmware falls back to a small ring in internal SRAM, where
+ * Wi-Fi 6 + TLS + task stacks leave no room for more than ~24 KB.
+ * A live stream arrives in real time, so the ring only holds what was
+ * pre-buffered (plus the server's connect burst): the pre-buffer thresholds,
+ * not the ring size, decide how long a network stall can be bridged. */
+#define APP_STREAM_BUFFER_PSRAM     (512 * 1024)  /* 32 s @128k                 */
+#define APP_PREBUFFER_PSRAM         (32 * 1024)   /* first start: 2 s @128k     */
+#define APP_PREBUFFER_MAX_PSRAM     (160 * 1024)  /* after underruns: 10 s @128k */
+#define APP_PREBUFFER_STEP_PSRAM    (32 * 1024)   /* raise per underrun         */
+#define APP_PREBUFFER_TIMEOUT_PSRAM 15000         /* ms; 160 KB takes 10 s in real time */
+
+#define APP_STREAM_BUFFER_SIZE      (24 * 1024)   /* no PSRAM: 1.5 s @128k      */
 #define APP_PREBUFFER_BYTES         (12 * 1024)   /* first start: 0.75 s @128k   */
 #define APP_PREBUFFER_MAX_BYTES     (20 * 1024)   /* after underruns (ring is 24K) */
 #define APP_PREBUFFER_STEP_BYTES    (4 * 1024)    /* raise per underrun (hysteresis) */
@@ -170,15 +177,21 @@
 #define APP_RGB_HOLD_R              255           /* knob held >= 1 s: red      */
 #define APP_RGB_HOLD_G              0
 #define APP_RGB_HOLD_B              0
+#define APP_RGB_SLEEP_R             0             /* knob held >= 5 s: blue     */
+#define APP_RGB_SLEEP_G             0
+#define APP_RGB_SLEEP_B             255
 #define APP_RGB_TICK_MS             250           /* LED state machine period   */
 #define APP_RGB_BLINK_SLOW_TICKS    3             /* 750 ms on / 750 ms off     */
 #define APP_RGB_BLINK_FAST_TICKS    1             /* 250 ms on / 250 ms off     */
 
-/* Long press on the knob: >= APP_ENC_LONGPRESS_MS clears the Wi-Fi
- * credentials and restarts into the SoftAP portal. Red LED from
- * APP_ENC_LONGPRESS_WARN_MS warns that the hold is being counted. */
+/* Knob hold. Released between APP_ENC_SLEEP_MS and APP_ENC_LONGPRESS_MS: deep
+ * sleep (blue LED = release now to sleep). Held for APP_ENC_LONGPRESS_MS:
+ * clears the Wi-Fi credentials and restarts into the SoftAP portal. Red LED
+ * from APP_ENC_LONGPRESS_WARN_MS shows that the hold is being counted. */
 #define APP_ENC_LONGPRESS_WARN_MS   1000
-#define APP_ENC_LONGPRESS_MS        3000
+#define APP_ENC_SLEEP_MS            5000
+#define APP_ENC_LONGPRESS_MS        10000
+#define APP_SLEEP_EPD_TIMEOUT_MS    12000         /* running refresh + full sleep frame */
 
 /* ---------------------------------------------------------------------------
  * Output mix. The user drives ONE speaker from the PAM8610 right channel, so

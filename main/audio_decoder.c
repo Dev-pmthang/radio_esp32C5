@@ -70,6 +70,9 @@ static int32_t  s_dc_y[2];
 static int      s_last_samples; /* samples per channel in s_pcm        */
 static int      s_last_channels;
 static size_t   s_prebuffer;    /* adaptive pre-buffer threshold        */
+static size_t   s_pre_max;      /* limits depend on where the ring lives */
+static size_t   s_pre_step;
+static uint32_t s_pre_timeout_ms;
 static MP3FrameInfo s_info;
 
 /* ---- helpers ------------------------------------------------------------ */
@@ -273,7 +276,7 @@ static bool wait_prebuffer(void)
             return true;
         }
         int64_t waited_ms = (esp_timer_get_time() - t0) / 1000;
-        if (waited_ms > APP_PREBUFFER_TIMEOUT_MS) {
+        if (waited_ms > (int64_t)s_pre_timeout_ms) {
             /* Start early only if the stream is actually connected and still
              * trickling; starting on a dead link just underruns immediately. */
             if (avail >= 2 * APP_MP3_MAX_FRAME_BYTES && stream_manager_is_connected()) {
@@ -353,10 +356,10 @@ static void handle_underrun(size_t avail)
 {
     /* Hysteresis: every underrun in this session raises the pre-buffer so a
      * slow or bursty server gets more headroom instead of stuttering. */
-    if (s_prebuffer + APP_PREBUFFER_STEP_BYTES <= APP_PREBUFFER_MAX_BYTES) {
-        s_prebuffer += APP_PREBUFFER_STEP_BYTES;
+    if (s_prebuffer + s_pre_step <= s_pre_max) {
+        s_prebuffer += s_pre_step;
     } else {
-        s_prebuffer = APP_PREBUFFER_MAX_BYTES;
+        s_prebuffer = s_pre_max;
     }
     ESP_LOGW(TAG, "underrun (%u bytes staged, %u in ring) -> pre-buffer now %u B", (unsigned)avail,
              (unsigned)stream_manager_bytes_available(), (unsigned)s_prebuffer);
@@ -383,7 +386,11 @@ static void decoder_session(void)
     s_gain_step = ramp_step_for(APP_AUDIO_DEFAULT_RATE, APP_AUDIO_VOLUME_RAMP_MS);
     s_last_samples = 0;
     s_last_channels = 2;
-    s_prebuffer = APP_PREBUFFER_BYTES;      /* fast start; grows on underruns */
+    const bool big = stream_manager_buffer_in_psram();
+    s_prebuffer = big ? APP_PREBUFFER_PSRAM : APP_PREBUFFER_BYTES;  /* fast start; grows on underruns */
+    s_pre_max = big ? APP_PREBUFFER_MAX_PSRAM : APP_PREBUFFER_MAX_BYTES;
+    s_pre_step = big ? APP_PREBUFFER_STEP_PSRAM : APP_PREBUFFER_STEP_BYTES;
+    s_pre_timeout_ms = big ? APP_PREBUFFER_TIMEOUT_PSRAM : APP_PREBUFFER_TIMEOUT_MS;
     memset(&s_info, 0, sizeof(s_info));
     reset_dc_state();
 

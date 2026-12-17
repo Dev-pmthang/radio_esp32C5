@@ -36,6 +36,9 @@ size_t stream_manager_read(uint8_t *dst, size_t max_len, uint32_t timeout_ms);
 esp_err_t stream_manager_set_trigger_level(size_t bytes);
 
 size_t stream_manager_bytes_available(void);
+
+/* true = large ring in PSRAM, false = small internal fallback ring. */
+bool stream_manager_buffer_in_psram(void);
 size_t stream_manager_capacity(void);
 
 /* true while an HTTP connection is open and delivering data. */

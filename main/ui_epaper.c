@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
@@ -103,6 +104,9 @@ static DMA_ATTR uint8_t    s_fb[EPD_FB_SIZE];
 static spi_device_handle_t s_spi = NULL;
 static TaskHandle_t        s_task = NULL;
 static uint16_t            s_rot = 0;
+static volatile bool       s_sleep_req = false;
+static SemaphoreHandle_t   s_sleep_done = NULL;
+static StaticSemaphore_t   s_sleep_done_buf;
 
 /* ---- string helpers ------------------------------------------------------ */
 static int text_width(const char *s, int scale)
@@ -579,6 +583,20 @@ static void render_frame(const ui_model_t *m)
 }
 
 /* ---- task ------------------------------------------------------------------- */
+/* Runs in epd_task, the only user of the SPI device. The image stays visible. */
+static void epd_enter_sleep(void)
+{
+    static const char *const kTitle = "SLEEP";
+    static const char *const kHint = "Press knob to wake";
+    fill_rect(0, 0, EPD_W, EPD_H, EPD_WHITE);
+    draw_text((EPD_W - text_width(kTitle, 4)) / 2, 72, kTitle, 4, EPD_BLACK);
+    draw_text((EPD_W - text_width(kHint, 1)) / 2, 116, kHint, 1, EPD_BLACK);
+    epd_display_full();
+    epd_cmd(0x10); epd_byte(0x01);                      /* deep sleep mode 1        */
+    gpio_set_level(APP_EPD_RST_GPIO, 1);
+    gpio_hold_en(APP_EPD_RST_GPIO);                     /* a LOW would wake the panel */
+}
+
 static void epd_task(void *arg)
 {
     (void)arg;
@@ -594,6 +612,11 @@ static void epd_task(void *arg)
     int64_t last_update_us = esp_timer_get_time();
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(APP_EPD_REFRESH_MS));
+        if (s_sleep_req) {
+            epd_enter_sleep();
+            xSemaphoreGive(s_sleep_done);
+            vTaskSuspend(NULL);
+        }
         model_capture(&cur);
         if (!model_changed(&cur, &last)) continue;
         int64_t now_us = esp_timer_get_time();
@@ -628,6 +651,7 @@ esp_err_t ui_epaper_init(void)
     if (err != ESP_OK) return err;
     gpio_set_level(APP_EPD_DC_GPIO, 0);
     gpio_set_level(APP_EPD_RST_GPIO, 1);
+    gpio_hold_dis(APP_EPD_RST_GPIO);            /* latched HIGH during deep sleep */
 
     gpio_reset_pin(APP_EPD_BUSY_GPIO);
     gpio_config_t in = {
@@ -664,6 +688,7 @@ esp_err_t ui_epaper_init(void)
         ESP_LOGE(TAG, "spi_bus_add_device: %s", esp_err_to_name(err));
         return err;
     }
+    s_sleep_done = xSemaphoreCreateBinaryStatic(&s_sleep_done_buf);
     if (xTaskCreate(epd_task, "epd_ui", APP_TASK_STACK_EPD, NULL, APP_TASK_PRIO_EPD, &s_task) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
@@ -671,4 +696,13 @@ esp_err_t ui_epaper_init(void)
              APP_EPD_DIN_GPIO, APP_EPD_CLK_GPIO, APP_EPD_CS_GPIO, APP_EPD_DC_GPIO, APP_EPD_RST_GPIO,
              APP_EPD_BUSY_GPIO, (unsigned)(APP_EPD_SPI_HZ / 1000000));
     return ESP_OK;
+}
+
+esp_err_t ui_epaper_sleep(uint32_t timeout_ms)
+{
+    if (s_task == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_sleep_req = true;
+    return xSemaphoreTake(s_sleep_done, pdMS_TO_TICKS(timeout_ms)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
 }

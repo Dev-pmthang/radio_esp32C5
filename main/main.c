@@ -34,6 +34,7 @@
 #include "ui_display.h"
 #include "ui_epaper.h"
 #include "ota_update.h"
+#include "power_manager.h"
 #include "web_server.h"
 
 static const char *TAG = "main";
@@ -49,6 +50,7 @@ static void hardware_mute_asap(void)
     };
     gpio_config(&io);
     gpio_set_level(APP_DAC_XSMT_GPIO, 0);
+    power_manager_release_mute_hold();      /* latched LOW during deep sleep */
 }
 
 static esp_err_t nvs_init_safe(void)
