@@ -26,6 +26,32 @@ void power_manager_release_mute_hold(void)
     gpio_hold_dis(APP_DAC_XSMT_GPIO);
 }
 
+void power_manager_amp_init(void)
+{
+#if APP_AMP_EN_GPIO >= 0
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << APP_AMP_EN_GPIO,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_set_level(APP_AMP_EN_GPIO, 0);
+    gpio_config(&io);
+    gpio_hold_dis(APP_AMP_EN_GPIO);         /* latched LOW during deep sleep */
+#endif
+}
+
+void power_manager_amp_set(bool on)
+{
+#if APP_AMP_EN_GPIO >= 0
+    gpio_set_level(APP_AMP_EN_GPIO, on ? 1 : 0);
+    ESP_LOGI(TAG, "amplifier supply %s (GPIO%d)", on ? "ON" : "OFF", APP_AMP_EN_GPIO);
+#else
+    (void)on;
+#endif
+}
+
 /* EXT1 is level triggered: sleeping with SW still LOW would wake at once. */
 static void wait_button_released(void)
 {
@@ -51,6 +77,13 @@ void power_manager_enter_sleep(void)
     /* Keep the DAC muted while the digital pads are powered down. */
     gpio_set_level(APP_DAC_XSMT_GPIO, 0);
     gpio_hold_en(APP_DAC_XSMT_GPIO);
+
+    /* Cut the PAM8610 supply after the DAC is muted; hold it off while asleep
+     * (the 10k base resistor would also keep it off with the pad floating). */
+    power_manager_amp_set(false);
+#if APP_AMP_EN_GPIO >= 0
+    gpio_hold_en(APP_AMP_EN_GPIO);
+#endif
 
     wait_button_released();
     esp_wifi_stop();

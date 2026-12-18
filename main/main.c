@@ -2,9 +2,10 @@
  * main.c - ESP32-C5 CYBER WEB RADIO entry point.
  *
  * Boot order matters for zero-pop:
- *   1. XSMT LOW (hardware mute) before anything else.
+ *   1. XSMT LOW (hardware mute) and amplifier supply off before anything else.
  *   2. NVS, event loop, status.
- *   3. I2S channel (preloaded with zeros, disabled), stream buffer, decoder,
+ *   3. I2S channel (preloaded with zeros, disabled), amplifier supply on,
+ *      stream buffer, decoder,
  *      command manager, encoder.
  *   4. Wi-Fi, then the web server.
  *   5. Low priority monitor task: heap, stack high-water marks, CPU usage.
@@ -51,6 +52,7 @@ static void hardware_mute_asap(void)
     gpio_config(&io);
     gpio_set_level(APP_DAC_XSMT_GPIO, 0);
     power_manager_release_mute_hold();      /* latched LOW during deep sleep */
+    power_manager_amp_init();               /* amplifier supply off until I2S is quiet */
 }
 
 static esp_err_t nvs_init_safe(void)
@@ -143,6 +145,9 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(app_status_init());
     ESP_ERROR_CHECK(audio_player_init());
+    /* I2S idles with zeros and XSMT is LOW: power the amplifier now so its own
+     * turn-on settles long before the first unmute (stream needs Wi-Fi first). */
+    power_manager_amp_set(true);
     ESP_ERROR_CHECK(stream_manager_init());
     ESP_ERROR_CHECK(audio_decoder_init());
     ESP_ERROR_CHECK(command_manager_init());

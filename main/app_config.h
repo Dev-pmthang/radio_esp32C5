@@ -17,6 +17,11 @@
 #define APP_I2S_DOUT_GPIO       GPIO_NUM_24  /* PCM5102 DIN                  */
 #define APP_DAC_XSMT_GPIO       GPIO_NUM_23  /* PCM5102 XSMT: LOW = mute     */
 
+/* PAM8610 supply switch: GPIO -> 4.7k -> MMBT2222A base (10k B-E), collector
+ * pulls the APM4015P gate through 4.7k (10k G-S). HIGH = amplifier powered.
+ * Plain integer so it can be tested with #if; -1 = switch not fitted. */
+#define APP_AMP_EN_GPIO         25
+
 #define APP_RGB_LED_GPIO        GPIO_NUM_27  /* DevKitC-1 on-board WS2812   */
 
 /* 1.54" ST7789 240x240 SPI display. These are the only header pins left on the

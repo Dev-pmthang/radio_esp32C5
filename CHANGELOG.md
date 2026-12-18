@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 - 2026-12-18
+
+So với 1.2.0 (commit `d212ad9`).
+
+### Thêm: công tắc nguồn ampli PAM8610 (GPIO25)
+
+PAM8610 V2 không có chân SD, nên ampli được cấp nguồn qua một công tắc high-side:
+
+| Linh kiện | Nối |
+|---|---|
+| APM4015P (P-MOSFET, TO-252) | S = +12 V, D (tab) = `12V` của PAM8610, R1 10k giữa S-G |
+| MMBT2222A (NPN, SOT-23 `1P`) | B ← 4.7k ← GPIO25, 10k B-E, E = GND, C → 4.7k → G |
+
+- `APP_AMP_EN_GPIO` (`app_config.h`, mặc định 25; -1 = không lắp).
+- Boot: GPIO25 LOW (ampli tắt) ngay sau khi mute XSMT; bật ampli khi I2S đã chạy với dữ liệu 0 và XSMT vẫn LOW.
+- Ngủ sâu: tắt ampli sau khi mute DAC, giữ GPIO25 LOW bằng `gpio_hold_en`; boot lại thì nhả hold.
+- V<sub>GS</sub> khi bật ≈ −8.2 V với nguồn 12 V (giới hạn ±20 V: nguồn tối đa khoảng 24 V với cầu chia này).
+
 ## 1.2.0 - 2026-12-17
 
 So với 1.1.0 (commit `333fd9b`, 2026-12-01).

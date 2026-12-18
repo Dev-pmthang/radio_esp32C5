@@ -16,6 +16,7 @@ Wi-Fi bằng captive portal, cập nhật firmware **OTA** qua web.
 | ST7789 SCL / SDA / DC / RES / BLK / CS | GPIO 10 / 8 / 23 / 24 / 0 / 26 | SPI2 26 MHz, xoay 90° (cấu hình cũ, trùng chân DAC 23/24 và encoder 0: phải đổi chân trước khi bật lại) |
 | LED RGB WS2812 (on-board) | GPIO 27 | tím nháy = SoftAP, vàng nháy = đang nối, cyan/cam = mode núm |
 | Loa | PAM8610 kênh R | firmware mặc định mono downmix (L+R)/2 |
+| Công tắc nguồn PAM8610 (`APP_AMP_EN_GPIO`) | GPIO 25 | HIGH = cấp 12 V. GPIO25 → 4.7k → B MMBT2222A (10k B-E), C → 4.7k → G APM4015P (10k G-S), S = +12 V, D = `12V` PAM8610. Bật sau khi I2S sẵn sàng, tắt trước khi ngủ sâu; đặt -1 nếu không lắp |
 
 ### 0.1b Màn hình hiện tại: Waveshare 1.54" e-Paper (200×200, V2) - sơ đồ chân
 
