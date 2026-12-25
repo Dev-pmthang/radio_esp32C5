@@ -59,7 +59,7 @@ CONFIG_LWIP_IPV6=n
 
 # --- Wi-Fi buffers (streaming oriented, RAM constrained) ------------
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
-CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=12
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=24
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER=y
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
 CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=y
@@ -67,11 +67,16 @@ CONFIG_ESP_WIFI_RX_BA_WIN=6
 CONFIG_ESP_WIFI_NVS_ENABLED=y
 
 # --- LwIP TCP window / buffers --------------------------------------
-# 6 x MSS(1440) receive window (enough for 128-320 kbps); RECVMBOX = WND/MSS + 2.
+# 20 x MSS(1440) receive window; RECVMBOX = WND/MSS + 2. Throughput is limited to
+# WND / RTT: with 8640 B and the ~534 ms RTT measured to SomaFM that was 16 KB/s,
+# exactly what a 128 kbps stream needs, so any packet loss emptied the buffer.
 CONFIG_LWIP_TCP_MSS=1440
-CONFIG_LWIP_TCP_WND_DEFAULT=8640
+CONFIG_LWIP_TCP_WND_DEFAULT=28800
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5760
-CONFIG_LWIP_TCP_RECVMBOX_SIZE=8
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=22
+# Keep and selectively acknowledge segments that arrive after a lost one.
+CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=12
+CONFIG_LWIP_TCP_SACK_OUT=y
 CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=32
 # httpd: 3 clients + listen + control; captive DNS: 1; stream client: 1
 CONFIG_LWIP_MAX_SOCKETS=8

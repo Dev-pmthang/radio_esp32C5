@@ -16,6 +16,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_heap_caps.h"
 #include "esp_chip_info.h"
 #include "esp_idf_version.h"
 #include "esp_event.h"
@@ -103,6 +104,10 @@ static void monitor_task(void *arg)
         ESP_LOGI(TAG, "heap free %" PRIu32 " B, min ever %" PRIu32 " B, DMA underruns %" PRIu32,
                  esp_get_free_heap_size(), esp_get_minimum_free_heap_size(),
                  audio_player_get_dma_underruns());
+        ESP_LOGI(TAG, "internal RAM free %u B, min ever %u B, largest block %u B",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
         configRUN_TIME_COUNTER_TYPE total_runtime = 0;
         UBaseType_t n = uxTaskGetSystemState(tasks, sizeof(tasks) / sizeof(tasks[0]), &total_runtime);
