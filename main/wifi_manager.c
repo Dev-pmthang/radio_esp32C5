@@ -157,9 +157,10 @@ static void apply_sta_config(void)
      * driver; copy the exact length so GCC's stringop-truncation stays quiet. */
     memcpy(cfg.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(cfg.sta.ssid)));
     memcpy(cfg.sta.password, s_pass, strnlen(s_pass, sizeof(cfg.sta.password)));
-    /* FAST_SCAN connects to the first matching AP (measured ~2 s) instead of
-     * sweeping every 2.4 + 5 GHz channel first (measured ~12 s on the C5). */
-    cfg.sta.scan_method = WIFI_FAST_SCAN;
+    /* Sweep every channel and join the strongest AP. FAST_SCAN took the first
+     * match, i.e. a weak 2.4 GHz AP although a strong 5 GHz one was in range.
+     * apply_scan_params() keeps the sweep short. */
+    cfg.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     cfg.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     cfg.sta.threshold.rssi = -127;
     cfg.sta.threshold.authmode = (s_pass[0] != '\0') ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
@@ -170,6 +171,20 @@ static void apply_sta_config(void)
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "set STA config: %s", esp_err_to_name(err));
+    }
+}
+
+/* Shorter per-channel times for the scan the driver runs while connecting.
+ * Only accepted once the station has been started. */
+static void apply_scan_params(void)
+{
+    wifi_scan_default_params_t params = WIFI_SCAN_PARAMS_DEFAULT_CONFIG();
+    params.scan_time.active.min = APP_WIFI_SCAN_TIME_MIN_MS;
+    params.scan_time.active.max = APP_WIFI_SCAN_TIME_MAX_MS;
+    params.scan_time.passive = APP_WIFI_SCAN_PASSIVE_MS;
+    esp_err_t err = esp_wifi_set_scan_parameters(&params);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "set_scan_parameters: %s", esp_err_to_name(err));
     }
 }
 
@@ -410,6 +425,8 @@ esp_err_t wifi_manager_start(void)
     ESP_LOGI(TAG, "band mode API not available in this build: 2.4 GHz only");
 #endif
 
+    apply_scan_params();
+
     if (!s_has_creds) {
         /* Now that 2.4 GHz is allowed, replace the driver's default AP
          * settings with ours (SSID ESP32-C5-Radio, channel 1). */
@@ -505,7 +522,10 @@ esp_err_t wifi_manager_scan(wifi_ap_record_t *records, uint16_t *count)
     cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
     cfg.scan_time.active.min = APP_WIFI_SCAN_TIME_MIN_MS;
     cfg.scan_time.active.max = APP_WIFI_SCAN_TIME_MAX_MS;
+    cfg.scan_time.passive = APP_WIFI_SCAN_PASSIVE_MS;
+    int64_t t0 = esp_timer_get_time();
     esp_err_t err = esp_wifi_scan_start(&cfg, true);     /* blocks for the scan duration */
+    ESP_LOGI(TAG, "scan: %s in %d ms", esp_err_to_name(err), (int)((esp_timer_get_time() - t0) / 1000));
     if (err == ESP_OK) {
         uint16_t found = 0;
         esp_wifi_scan_get_ap_num(&found);

@@ -226,8 +226,12 @@
 #define APP_CAPTIVE_DNS_PRIO        3
 #define APP_CAPTIVE_DNS_STACK       3072
 #define APP_WIFI_SCAN_MAX_RECORDS   20
-#define APP_WIFI_SCAN_TIME_MIN_MS   60             /* per channel, active scan */
-#define APP_WIFI_SCAN_TIME_MAX_MS   150
+/* Per-channel scan times, used by the web scan and by every connect. Most 5 GHz
+ * channels (DFS) may only be scanned passively; the IDF default of 360 ms each
+ * made a full sweep take 12.9 s. APs beacon every ~102 ms, so 120 ms hears one. */
+#define APP_WIFI_SCAN_TIME_MIN_MS   40             /* active scan, nothing heard */
+#define APP_WIFI_SCAN_TIME_MAX_MS   100            /* active scan, upper limit */
+#define APP_WIFI_SCAN_PASSIVE_MS    120
 #define APP_WIFI_AP_STOP_WHEN_CONNECTED 1         /* leave APSTA once STA has IP */
 
 /* ---------------------------------------------------------------------------
